@@ -119,7 +119,6 @@ This keeps the modeling workflow organized and reproducible.
 
 ## 🔄 Project Workflow
 
-![Workflow](assets/workflow.png)
 
 The project follows an end-to-end forecasting workflow:
 
@@ -195,13 +194,11 @@ retail-sales-forecasting/
 │
 ├── assets/
 │   ├── project_banner.png
-│   ├── workflow.png
 │   ├── mlflow_runs.png
 │   ├── model_comparison.png
 │   ├── feature_importance.png
 │   ├── forecast_plot.png
-│   ├── Dashboard Overview.pdf
-│   └── Dashboard video.webm
+│   └── dashboard.png
 │
 ├── data/
 │   ├── raw/
@@ -221,15 +218,18 @@ retail-sales-forecasting/
 │   ├── best_model_predictions.csv
 │   ├── feature_importance.csv
 │   ├── reference_model_results.csv
+│   ├── statistical_model_results.csv
 │   └── tuned_model_comparison.csv
 │
 ├── plots/
 │   ├── 01_daily_unit_sales.png
 │   ├── 02_train_test_split.png
-│   ├── tuned_model_comparison_mae.png
-│   ├── tuned_model_comparison_rmse.png
-│   ├── tuned_ridge_regression_forecast.png
-│   ├── tuned_ridge_regression_residuals.png
+│   ├── 03_decomposition.png
+│   ├── 04_acf_pacf.png
+│   ├── model_comparison_rmse.png
+│   ├── best_model_forecast.png
+│   ├── best_model_residuals.png
+│   ├── ridge_hyperopt_convergence.png
 │   └── ...
 │
 ├── presentation/
@@ -372,12 +372,17 @@ The project explores forecasting from both **statistical** and **machine-learnin
 
 ### 📈 Statistical Models
 
-The statistical forecasting stage investigates classical approaches to modeling temporal structure, including:
+Notebook 02 builds the reference forecasts that the machine-learning models have to beat:
 
-* **ARIMA**
-* **Exponential Smoothing**
+| Model | Type |
+| --- | --- |
+| **Naive** | Yesterday's sales |
+| **Seasonal naive** | Sales on the same weekday last week |
+| **7-day moving average** | Mean of the previous 7 days |
+| **Holt-Winters** | Exponential smoothing with additive trend and weekly season |
+| **SARIMAX (1,0,1)(1,0,1,7)** | Seasonal ARIMA with a weekly period |
 
-These methods provide a useful statistical reference for understanding trends, autocorrelation, and time-dependent behavior.
+Statistical parameters are estimated on the training period only; all models then make **one-day-ahead forecasts on the same 97 test days** as the machine-learning models.
 
 ---
 
@@ -393,6 +398,15 @@ Four machine-learning algorithms were evaluated:
 | **XGBoost**           | Optimized gradient boosting | Powerful tree-based algorithm for structured data               |
 
 Testing models with different levels of complexity makes it possible to determine whether nonlinear ensemble methods actually improve forecasting performance over a simpler regularized model.
+
+---
+
+## ✅ Validation and Leakage Check
+
+* **Chronological split:** the first 289 model-ready days train the models; the last 97 days (17 Nov 2013 – 31 Mar 2014) are held out for testing.
+* **No tuning on the test set:** HyperOpt minimises the mean RMSE of a **5-fold time-series cross-validation inside the training period**. The test set is used once, for the final scores.
+* **Leakage removed:** `sales_outlier_flag` is not used as a feature. It is calculated from the same day's sales (and from quartiles of the whole series), so it would reveal the target to the model. It remains in the processed data only as an EDA flag.
+* **Same test days for every model:** baselines, statistical models and machine-learning models are all scored on the identical 97 days.
 
 ---
 
@@ -457,34 +471,38 @@ Each experiment can be reviewed independently, making it easier to understand ho
 
 | Metric   |      Value |
 | -------- | ---------: |
-| **MAE**  |  **75.93** |
-| **RMSE** |  **94.25** |
-| **MAPE** | **19.69%** |
-| **R²**   |  **0.651** |
+| **MAE**  |  **80.58** |
+| **RMSE** | **102.54** |
+| **MAPE** | **20.14%** |
+| **R²**   |  **0.587** |
+
+Scored once on the 97 held-out test days (17 Nov 2013 – 31 Mar 2014). Holt-Winters reached the same accuracy (RMSE 102.50).
 
 ### 📊 Interpretation
 
-**MAE — 75.93**
+**MAE — 80.58**
 
-Predictions differed from the observed sales values by approximately **76 units on average**.
+Predictions differed from the observed sales values by approximately **81 units on average**, about 17% of a typical day's sales (480 units).
 
-**RMSE — 94.25**
+**RMSE — 102.54**
 
 RMSE penalizes larger forecasting errors more strongly than MAE, providing additional information about larger prediction deviations.
 
-**MAPE — 19.69%**
+**MAPE — 20.14%**
 
-The average absolute percentage difference between forecasts and observations was approximately **19.7%**.
+The average absolute percentage difference between forecasts and observations was approximately **20%**.
 
-**R² — 0.651**
+**R² — 0.587**
 
-The model explained approximately **65.1% of the variation in the target variable** on the evaluated data.
+The model explained approximately **59% of the variation in daily sales** in the test period.
+
+**Compared with the seasonal-naive forecast (RMSE 131.75), the error is about 22% lower.**
 
 ### 💡 Why is this result interesting?
 
-The more complex tree-based algorithms did not automatically produce the strongest final result.
+The more complex tree-based algorithms did not beat the regularized linear model, and a classical Holt-Winters model reached the same accuracy.
 
-The engineered features already captured substantial temporal information, allowing a regularized linear model to achieve strong forecasting performance.
+Sales in this series are driven mainly by a strong weekly cycle, which both a linear model with lag and calendar features and a weekly seasonal model capture well.
 
 This demonstrates an important machine-learning principle:
 
@@ -496,11 +514,23 @@ This demonstrates an important machine-learning principle:
 
 ![Model Comparison](assets/model_comparison.png)
 
-The tuned machine-learning models were compared using common regression and forecasting metrics.
+All models were scored on the same 97 test days with one-day-ahead forecasts:
 
-The comparison makes it possible to evaluate model performance objectively rather than selecting an algorithm based only on complexity or popularity.
+| Model | Type | MAE | RMSE | MAPE | R² |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Holt-Winters (additive, weekly) | Statistical | 79.82 | 102.50 | 19.57% | 0.587 |
+| **Tuned Ridge Regression** | Tuned | 80.58 | 102.54 | 20.14% | 0.587 |
+| Tuned Gradient Boosting | Tuned | 85.35 | 110.24 | 21.15% | 0.523 |
+| Tuned Random Forest | Tuned | 84.43 | 110.28 | 20.85% | 0.522 |
+| Tuned XGBoost | Tuned | 87.31 | 114.77 | 21.45% | 0.483 |
+| SARIMAX (1,0,1)(1,0,1,7) | Statistical | 102.25 | 127.76 | 25.14% | 0.359 |
+| Seasonal naive (same day last week) | Baseline | 103.46 | 131.75 | 23.66% | 0.318 |
+| 7-day moving average | Baseline | 129.12 | 161.62 | 30.61% | -0.026 |
+| Naive (previous day) | Baseline | 161.93 | 203.97 | 38.07% | -0.634 |
 
-The final results identified **Tuned Ridge Regression** as the strongest-performing model among the evaluated machine-learning approaches.
+* **Tuned Ridge Regression** is the best machine-learning model and ties with **Holt-Winters**.
+* Both are about **22% better than the seasonal-naive forecast** (RMSE 131.75).
+* The tree-based models (Random Forest, Gradient Boosting, XGBoost) do not improve on the linear model.
 
 ---
 
@@ -519,7 +549,7 @@ The engineered feature set contains information derived from:
 * 🎉 Holiday effects
 * 🌍 External variables
 
-The analysis indicates that historical sales information provides important predictive signals for future retail demand.
+For the Ridge model, the chart shows the size of each coefficient on standardised features. The weekend indicator is the strongest predictor, followed by sales 14, 7 and 1 days earlier: the same weekday in previous weeks is more informative than yesterday's sales.
 
 ---
 
@@ -529,7 +559,9 @@ The analysis indicates that historical sales information provides important pred
 
 The forecast visualization compares the model's predictions with the actual observed sales during the evaluation period.
 
-The model captures much of the overall demand behavior, while some larger short-term fluctuations and sales peaks remain more difficult to predict.
+The model follows the weekly pattern well but underestimates the largest sales spikes.
+
+The grey band (25 Dec 2013 – 31 Jan 2014) is not part of the test set: after the two store closures the 30-day rolling features were undefined, so those rows were dropped from the model-ready dataset.
 
 These remaining errors highlight opportunities for future improvements through additional external variables and more advanced forecasting approaches.
 
@@ -555,19 +587,7 @@ Rather than requiring users to navigate notebooks and raw output files, the dash
 
 ## 🖥️ Dashboard Preview
 
-Additional dashboard materials are available inside the `assets/` directory.
-
-### 📄 Dashboard Overview
-
-```text
-assets/Dashboard Overview.pdf
-```
-
-### 🎥 Dashboard Demonstration
-
-```text
-assets/Dashboard video.webm
-```
+![Dashboard](assets/dashboard.png)
 
 The application itself can be launched locally using:
 
@@ -652,7 +672,7 @@ Sales behavior varies across the calendar, making time-related information usefu
 
 ### 🛒 Weekend Demand Differs from Weekday Demand
 
-Weekend sales patterns provide useful contextual information that can support inventory and operational planning.
+Saturday and Sunday sell about **64% more** than weekdays (665 vs 405 units on average), so stock and staffing should follow the weekly cycle.
 
 ### ⏳ Historical Demand is Predictive
 
@@ -664,7 +684,7 @@ Rolling averages and variability measures summarize recent sales behavior and pr
 
 ### 🤖 More Complexity Does Not Guarantee Better Results
 
-The tuned Ridge Regression model outperformed the more complex alternatives evaluated in the project.
+The tuned Ridge Regression model beat the tree-based models and matched Holt-Winters: a simple, explainable model is enough for this series.
 
 ### 📦 Forecasting Can Support Retail Planning
 
@@ -687,7 +707,9 @@ The project should be interpreted within several limitations:
 * 🏷️ Detailed promotional and pricing information was not available.
 * 📈 Unusual demand spikes remain difficult to predict.
 * 💻 The Streamlit application is a portfolio prototype rather than a production forecasting platform.
-* 🔄 Additional time-series validation could provide a more robust assessment of generalization performance.
+* 📏 The models are trained on **one sales series** with 386 model-ready days, and the test set covers 97 days.
+* 🗓️ **25 Dec 2013 – 31 Jan 2014 is missing from the test set:** after the store closures on 25 December and 1 January, the 30-day rolling features were undefined, so those rows were dropped.
+* 🔄 Results come from a single train/test split; rolling-origin evaluation over several periods would give a more robust estimate.
 
 ---
 
@@ -709,7 +731,6 @@ Several extensions could strengthen the forecasting system.
 ### 📊 Forecasting Methodology
 
 * Walk-forward validation
-* Time-series cross-validation
 * Prediction intervals
 * Forecast uncertainty estimation
 
@@ -786,7 +807,7 @@ Business Interpretation
 
 This project demonstrates an end-to-end approach to **retail sales forecasting**, beginning with raw-data preparation and time-series exploration and progressing through feature engineering, statistical analysis, machine-learning optimization, experiment tracking, model selection, and interactive dashboard development.
 
-The final **Tuned Ridge Regression** model achieved an **MAE of 75.93**, **RMSE of 94.25**, **MAPE of 19.69%**, and **R² of 0.651** on the evaluated data.
+The final **Tuned Ridge Regression** model achieved an **MAE of 80.58**, **RMSE of 102.54**, **MAPE of 20.14%**, and **R² of 0.587** on the 97 held-out test days, about 22% better than a seasonal-naive forecast and on par with Holt-Winters.
 
 The results show that carefully engineered historical and calendar features can provide meaningful predictive information without requiring an unnecessarily complex model.
 
