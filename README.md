@@ -591,6 +591,8 @@ Rather than requiring users to navigate notebooks and raw output files, the dash
 
 ![Dashboard](assets/dashboard.png)
 
+🎥 [Watch a 45-second walkthrough of the dashboard](assets/dashboard_demo.mp4)
+
 The application itself can be launched locally using:
 
 ```bash
