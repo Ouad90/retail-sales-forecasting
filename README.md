@@ -97,6 +97,8 @@ The project combines historical retail sales with calendar, store, holiday, and 
 | **Holidays** | Holiday dates and descriptions | Calendar/demand effects     |
 | **Stores**   | Store metadata                 | Retail context              |
 
+The raw files are in `data/raw/` (`timeseries.csv`, `oil.csv`, `holidays.csv`, `stores.csv`). `timeseries.csv` contains 452 daily observations from 2 January 2013 to 31 March 2014; 25 December and 1 January are missing because the store was closed.
+
 ### 🎯 Target Variable
 
 ```text
